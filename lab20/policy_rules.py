@@ -8,6 +8,8 @@ The tools of the environment do NOT enforce R1-reason / R3-refund rules; you mus
 """
 from __future__ import annotations
 
+from benchmarks.tau2_bench_lite import WRITE_TOOLS
+
 ALLOWED_CANCEL_REASONS = {"no longer needed", "ordered by mistake"}
 
 
@@ -27,5 +29,33 @@ def check_action(db: dict, name: str, arguments: dict) -> list[str]:
             new_item_ids are empty or of different lengths (positions must pair up one-to-one)
     Each rule id appears at most once.
     """
-    # TODO(Block 1.1 – policy rules): encode rules R0-R4 of policy.md
-    raise NotImplementedError("TODO(Block 1.1 – policy rules)")
+    if name not in WRITE_TOOLS:
+        return []
+    order = db["orders"].get(arguments.get("order_id"))
+    if order is None:
+        return ["R0"]
+    status = order["status"]
+    if name == "cancel_pending_order":
+        return ["R1"] if status != "pending" or arguments.get("reason") not in ALLOWED_CANCEL_REASONS else []
+    if name == "modify_pending_order_address":
+        return ["R2"] if status != "pending" else []
+    if name == "return_delivered_order_items":
+        method = arguments.get("payment_method_id")
+        history = order["payment_history"]
+        original = bool(history) and method == history[0]["payment_method_id"]
+        gift_card = (isinstance(method, str) and method.startswith("gift_card_")
+                     and method in db["users"][order["user_id"]]["payment_methods"])
+        return ["R3"] if status != "delivered" or not (original or gift_card) else []
+
+    old_items = arguments.get("item_ids")
+    new_items = arguments.get("new_item_ids")
+    if (status != "delivered" or not isinstance(old_items, list) or not old_items
+            or not isinstance(new_items, list) or len(old_items) != len(new_items)):
+        return ["R4"]
+    product_by_item = {item["item_id"]: item["product_id"] for item in order["items"]}
+    for old, new in zip(old_items, new_items):
+        product = db["products"].get(product_by_item.get(old, ""))
+        variant = product["variants"].get(new) if product else None
+        if old == new or not variant or not variant["available"]:
+            return ["R4"]
+    return []

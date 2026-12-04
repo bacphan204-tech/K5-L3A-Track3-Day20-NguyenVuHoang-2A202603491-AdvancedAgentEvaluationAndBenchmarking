@@ -1,0 +1,7 @@
+# The supplied pins and slice checksums are calculated on the original LF bytes.
+/benchmarks/tau2_bench_lite/** text eol=lf
+/agent_harness/** text eol=lf
+/slices/retail_dev_task_ids.json text eol=lf
+/slices/bfcl_fallback_task_ids.json text eol=lf
+/slices/reference_score.json text eol=lf
+/requirements.lock text eol=lf

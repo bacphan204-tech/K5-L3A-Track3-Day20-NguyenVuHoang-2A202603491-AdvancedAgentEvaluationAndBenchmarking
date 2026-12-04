@@ -168,8 +168,44 @@ def verify_pilot(out_dir: str | Path, expected_tasks: int = 3) -> list[str]:
         (report the offending task_id/trial/attempt);
       * no record ended with an environment problem: status 'error' or termination_reason 'infra_error'.
     """
-    # TODO(Pre-flight 3 – pilot check): implement the pilot checks listed in the docstring
-    raise NotImplementedError("TODO(Pre-flight 3 – pilot check)")
+    path = Path(out_dir) / "results.jsonl"
+    if not path.is_file():
+        return ["results.jsonl missing"]
+    try:
+        records = read_jsonl(path)
+    except (ValueError, OSError) as exc:
+        return [f"cannot read results.jsonl: {exc}"]
+    problems = []
+    task_ids = set()
+    clean_hash = fresh_db_hash()
+    for rec in records:
+        if not isinstance(rec, dict):
+            problems.append("pilot record is not an object")
+            continue
+        if isinstance(rec.get("task_id"), str):
+            task_ids.add(rec["task_id"])
+        where = "/".join(str(rec.get(key, "?")) for key in ("task_id", "trial", "attempt"))
+        for key, expected in PILOT_REQUIRED.items():
+            value = rec.get(key)
+            if not isinstance(value, expected) or type(value) is bool:
+                problems.append(f"{where}: invalid or missing {key}")
+        for group, keys in (("agent_tokens", ("input", "cached_input", "output")),
+                            ("sim_tokens", ("input", "output"))):
+            tokens = rec.get(group)
+            if isinstance(tokens, dict):
+                for key in keys:
+                    if type(tokens.get(key)) is not int:
+                        problems.append(f"{where}: invalid or missing {group}.{key}")
+        if rec.get("initial_db_hash") != clean_hash:
+            problems.append(f"{where}: initial DB is not clean")
+        status = rec.get("status")
+        if status not in ("pass", "fail", "error"):
+            problems.append(f"{where}: invalid status {status!r}")
+        if status == "error" or rec.get("termination_reason") == "infra_error":
+            problems.append(f"{where}: pilot ended with an environment error")
+    if len(task_ids) != expected_tasks:
+        problems.append(f"expected {expected_tasks} distinct task ids, found {len(task_ids)}")
+    return problems
 
 
 def should_fallback(health_events: list[dict], spent_usd: float, budget_usd: float,
@@ -184,5 +220,17 @@ def should_fallback(health_events: list[dict], spent_usd: float, budget_usd: flo
     Return (decision, reason) where reason is a short English sentence that mentions the longest streak in
     minutes (1 decimal) or the budget figures.
     """
-    # TODO(Pre-flight 4 – fallback rule): decide whether to switch to BFCL multi-turn
-    raise NotImplementedError("TODO(Pre-flight 4 – fallback rule)")
+    if spent_usd > budget_usd:
+        return True, f"Spend ${spent_usd:.2f} exceeded the ${budget_usd:.2f} budget."
+    events = sorted((datetime.fromisoformat(e["ts"]), e["ok"]) for e in health_events)
+    first_failure = None
+    longest_min = 0.0
+    for timestamp, ok in events:
+        if ok:
+            first_failure = None
+            continue
+        if first_failure is None:
+            first_failure = timestamp
+        longest_min = max(longest_min, (timestamp - first_failure).total_seconds() / 60)
+    decision = longest_min > window_min
+    return decision, f"Longest simulator failure streak: {longest_min:.1f} min (threshold {window_min:.1f} min)."
