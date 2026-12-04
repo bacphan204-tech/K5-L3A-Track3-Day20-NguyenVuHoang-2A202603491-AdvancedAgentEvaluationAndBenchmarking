@@ -8,6 +8,8 @@ Benchmark và harness khớp bản giảng viên cấp (`f41886b8be0205b2…` v�
 
 Pilot chạy đủ 3 task, mỗi task 1 lượt, trong mức $2. Log và DB ban đầu đều qua kiểm tra. Simulator có chuỗi lỗi dài nhất 12 phút, dưới ngưỡng 15 phút, nên mình tiếp tục dùng retail.
 
+Khi kiểm tra ngân sách trước một attempt, runner lấy chi phí cao nhất đã thấy để ước tính chi phí lượt kế tiếp. Nếu lượt mới tốn hơn mức ước tính thì tổng chi phí vẫn có thể vượt trần. Đây là công thức dừng mà đề yêu cầu.
+
 ## 1. Audit 60 trajectory (Gate 1)
 | audit_label | count | share |
 |---|---|---|
@@ -17,7 +19,7 @@ Pilot chạy đủ 3 task, mỗi task 1 lượt, trong mức $2. Log và DB ban 
 | Simulator-Drift | 5 | 0.0833 |
 | Env-Flake | 4 | 0.0667 |
 
-Mình đối chiếu với nhãn có sẵn của 6 trajectory (10% tập audit). Cohen’s κ trước khi chốt nhãn là **0.3571**.
+Mình đối chiếu với nhãn có sẵn của 6 trajectory (10% tập audit). Hai bên trùng nhãn ở 3/6 ca. Sau khi tính đến khả năng trùng nhãn do ngẫu nhiên, Cohen’s κ là **0.3571**, cho thấy mức đồng thuận trên mẫu này còn hạn chế. Bước xử lý bất đồng giúp chốt nhãn dựa trên bằng chứng trong log. Chẳng hạn, mình giữ `Env-Flake` cho `traj_029` vì tool báo timeout và lượt chạy kết thúc bằng `infra_error`.
 
 | trajectory_id | primary_label | peer_label | final_label | rule |
 |---|---|---|---|---|
@@ -59,7 +61,7 @@ Dưới đây là 5 task được loại khỏi baseline.
 Mình chạy cả bốn cấu hình trên cùng 50 task, mỗi task 2 lượt. Điểm tăng từ 43% ở Run 0 lên 90% ở Run 3, chênh 47 điểm phần trăm. Đổi Harness tăng 24 điểm (51,1% tổng mức tăng), đổi Simulator tăng 7 điểm (14,9%), còn đổi Model tăng 16 điểm (34,0%). Mình chọn Harness làm priority #1 vì bước này tăng nhiều nhất. Run 3 bằng đúng điểm giảng viên công bố, nên phần chênh còn lại là 0 điểm.
 
 ## 3. Baseline trên tập sạch (Gate 3)
-Sau audit còn 45 task retail ở commit `7c1e4b9a2f05`. Mình giữ harness và model `team`, dùng simulator `ref` (`usersim-ref-2026-08-20)) và chạy 4 lượt mỗi task (`n = k = 4`).
+Sau audit còn 45 task retail ở commit `7c1e4b9a2f05`. Mình giữ harness và model `team`, dùng simulator `ref` (`usersim-ref-2026-08-20`) và chạy 4 lượt mỗi task (`n = k = 4`).
 
 | Chỉ số | Kết quả | Khoảng tin cậy 95% |
 |---|---|---|
